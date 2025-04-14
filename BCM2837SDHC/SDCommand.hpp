@@ -1,0 +1,71 @@
+//
+//  SDCommand.hpp
+//  BCM2837SDHC
+//
+//  Created by 小小 on 31.3.25.
+//
+
+#ifndef SDCommand_hpp
+#define SDCommand_hpp
+
+#include <IOKit/IODMACommand.h>
+
+struct SDCommand {
+    enum class SDCommandCode : UInt8 {
+        GoIdleState = 0,          // CMD0
+        SendOpCond = 1,           // CMD1
+        AllSendCid = 2,           // CMD2
+        SendRelativeAddr = 3,     // CMD3
+        SelectCard = 7,           // CMD7
+        SendIfCond = 8,           // CMD8
+        SendCsd = 9,              // CMD9
+        SendCid = 10,              // CMD10
+        ReadSingleBlock = 17,      // CMD17
+        ReadMultipleBlock = 18,    // CMD18
+        WriteSingleBlock = 24,     // CMD24
+        WriteMultipleBlock = 25,   // CMD25
+        AppCmd = 55,               // CMD55
+        GenCmd = 56,               // CMD56
+        SendStatus = 13,           // CMD13
+        SetBlockLen = 16,          // CMD16
+        StopTransmission = 12,     // CMD12
+        SendTuningBlock = 14,      // CMD14
+        SdStatus = 15,             // CMD15
+        Switch = 26,               // CMD26
+        GoInactiveState = 14,      // CMD14
+        IoCmd = 48,                // CMD48
+        IoRwDirect = 49,           // CMD49
+        IoRwExtended = 50,         // CMD50
+        EraseWrBlkStart = 32,      // CMD32
+        EraseWrBlkEnd = 33,        // CMD33
+        Erase = 38,                // CMD38
+        EraseGroupStart = 35,      // CMD35
+        EraseGroupEnd = 36,        // CMD36
+        EraseGroup = 39,           // CMD39
+        EraseReset = 30,           // CMD30
+        LockUnlock = 12,           // CMD12
+        AppOpCond = 41,            // ACMD41
+        SetWrBlkEraseCount = 42,   // ACMD42
+        SendScr = 51,              // ACMD51
+        SetClrCardDetect = 74,     // ACMD74
+        SdioRwDirect = 49,         // CMD49
+        SdioRwExtended = 50        // CMD50
+    };
+    SDCommandCode opcode;
+    UInt32 argument;
+    bool responseNone : 1;
+    bool response136 : 1;
+    bool responseCRC : 1;
+    bool responseBusy : 1;
+    bool writeCommand : 1;
+    bool readCommand : 1;
+    UInt32 response[4];
+};
+
+// class SDCommand : public IODMACommand
+// {
+// public:
+//     UInt32 arg;
+// };
+
+#endif /* SDCommand_hpp */

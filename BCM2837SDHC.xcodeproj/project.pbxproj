@@ -1,0 +1,351 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		00451C5E2D86F9900092DECE /* BCM2837SDHC.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 00451C5D2D86F9900092DECE /* BCM2837SDHC.hpp */; };
+		00451C602D86F9900092DECE /* BCM2837SDHC.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 00451C5F2D86F9900092DECE /* BCM2837SDHC.cpp */; };
+		00451C692D86FA200092DECE /* BCM2837SDHCBlockStorageDevice.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 00451C672D86FA200092DECE /* BCM2837SDHCBlockStorageDevice.cpp */; };
+		00451C6A2D86FA200092DECE /* BCM2837SDHCBlockStorageDevice.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 00451C682D86FA200092DECE /* BCM2837SDHCBlockStorageDevice.hpp */; };
+		00451C6C2D870B1C0092DECE /* BCM2837GPIOController.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 00451C6B2D870B1C0092DECE /* BCM2837GPIOController.hpp */; };
+		00451C6F2D870E060092DECE /* BCM2837SDHCSlot.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 00451C6D2D870E060092DECE /* BCM2837SDHCSlot.cpp */; };
+		00451C702D870E060092DECE /* BCM2837SDHCSlot.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 00451C6E2D870E060092DECE /* BCM2837SDHCSlot.hpp */; };
+		00451C732D9ABB4D0092DECE /* SDCommand.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 00451C712D9ABB4D0092DECE /* SDCommand.cpp */; };
+		00451C742D9ABB4D0092DECE /* SDCommand.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 00451C722D9ABB4D0092DECE /* SDCommand.hpp */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		00451C5A2D86F9900092DECE /* BCM2837SDHC.kext */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BCM2837SDHC.kext; sourceTree = BUILT_PRODUCTS_DIR; };
+		00451C5D2D86F9900092DECE /* BCM2837SDHC.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = BCM2837SDHC.hpp; sourceTree = "<group>"; };
+		00451C5F2D86F9900092DECE /* BCM2837SDHC.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = BCM2837SDHC.cpp; sourceTree = "<group>"; };
+		00451C612D86F9900092DECE /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		00451C672D86FA200092DECE /* BCM2837SDHCBlockStorageDevice.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = BCM2837SDHCBlockStorageDevice.cpp; sourceTree = "<group>"; };
+		00451C682D86FA200092DECE /* BCM2837SDHCBlockStorageDevice.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = BCM2837SDHCBlockStorageDevice.hpp; sourceTree = "<group>"; };
+		00451C6B2D870B1C0092DECE /* BCM2837GPIOController.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = BCM2837GPIOController.hpp; path = ../../BCM2837GPIOController/BCM2837GPIOController/BCM2837GPIOController.hpp; sourceTree = "<group>"; };
+		00451C6D2D870E060092DECE /* BCM2837SDHCSlot.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = BCM2837SDHCSlot.cpp; sourceTree = "<group>"; };
+		00451C6E2D870E060092DECE /* BCM2837SDHCSlot.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = BCM2837SDHCSlot.hpp; sourceTree = "<group>"; };
+		00451C712D9ABB4D0092DECE /* SDCommand.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = SDCommand.cpp; sourceTree = "<group>"; };
+		00451C722D9ABB4D0092DECE /* SDCommand.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = SDCommand.hpp; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		00451C572D86F9900092DECE /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		00451C502D86F9900092DECE = {
+			isa = PBXGroup;
+			children = (
+				00451C5C2D86F9900092DECE /* BCM2837SDHC */,
+				00451C5B2D86F9900092DECE /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		00451C5B2D86F9900092DECE /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				00451C5A2D86F9900092DECE /* BCM2837SDHC.kext */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		00451C5C2D86F9900092DECE /* BCM2837SDHC */ = {
+			isa = PBXGroup;
+			children = (
+				00451C6B2D870B1C0092DECE /* BCM2837GPIOController.hpp */,
+				00451C5D2D86F9900092DECE /* BCM2837SDHC.hpp */,
+				00451C5F2D86F9900092DECE /* BCM2837SDHC.cpp */,
+				00451C612D86F9900092DECE /* Info.plist */,
+				00451C672D86FA200092DECE /* BCM2837SDHCBlockStorageDevice.cpp */,
+				00451C682D86FA200092DECE /* BCM2837SDHCBlockStorageDevice.hpp */,
+				00451C6D2D870E060092DECE /* BCM2837SDHCSlot.cpp */,
+				00451C6E2D870E060092DECE /* BCM2837SDHCSlot.hpp */,
+				00451C712D9ABB4D0092DECE /* SDCommand.cpp */,
+				00451C722D9ABB4D0092DECE /* SDCommand.hpp */,
+			);
+			path = BCM2837SDHC;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXHeadersBuildPhase section */
+		00451C552D86F9900092DECE /* Headers */ = {
+			isa = PBXHeadersBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				00451C6C2D870B1C0092DECE /* BCM2837GPIOController.hpp in Headers */,
+				00451C5E2D86F9900092DECE /* BCM2837SDHC.hpp in Headers */,
+				00451C6A2D86FA200092DECE /* BCM2837SDHCBlockStorageDevice.hpp in Headers */,
+				00451C702D870E060092DECE /* BCM2837SDHCSlot.hpp in Headers */,
+				00451C742D9ABB4D0092DECE /* SDCommand.hpp in Headers */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXHeadersBuildPhase section */
+
+/* Begin PBXNativeTarget section */
+		00451C592D86F9900092DECE /* BCM2837SDHC */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 00451C642D86F9900092DECE /* Build configuration list for PBXNativeTarget "BCM2837SDHC" */;
+			buildPhases = (
+				00451C552D86F9900092DECE /* Headers */,
+				00451C562D86F9900092DECE /* Sources */,
+				00451C572D86F9900092DECE /* Frameworks */,
+				00451C582D86F9900092DECE /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = BCM2837SDHC;
+			productName = BCM2837SDHC;
+			productReference = 00451C5A2D86F9900092DECE /* BCM2837SDHC.kext */;
+			productType = "com.apple.product-type.kernel-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		00451C512D86F9900092DECE /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 1420;
+				TargetAttributes = {
+					00451C592D86F9900092DECE = {
+						CreatedOnToolsVersion = 14.2;
+					};
+				};
+			};
+			buildConfigurationList = 00451C542D86F9900092DECE /* Build configuration list for PBXProject "BCM2837SDHC" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 00451C502D86F9900092DECE;
+			productRefGroup = 00451C5B2D86F9900092DECE /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				00451C592D86F9900092DECE /* BCM2837SDHC */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		00451C582D86F9900092DECE /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		00451C562D86F9900092DECE /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				00451C732D9ABB4D0092DECE /* SDCommand.cpp in Sources */,
+				00451C692D86FA200092DECE /* BCM2837SDHCBlockStorageDevice.cpp in Sources */,
+				00451C6F2D870E060092DECE /* BCM2837SDHCSlot.cpp in Sources */,
+				00451C602D86F9900092DECE /* BCM2837SDHC.cpp in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		00451C622D86F9900092DECE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 12.6;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		00451C632D86F9900092DECE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 12.6;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		00451C652D86F9900092DECE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = NO;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1.0.0d1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = BCM2837SDHC/Info.plist;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_OUTPUT_FORMAT = XML;
+				MACOSX_DEPLOYMENT_TARGET = 13.1;
+				MARKETING_VERSION = 1.1;
+				MODULE_NAME = com.xiaoxiao.BCM2837SDHC;
+				MODULE_VERSION = 1.0.0d1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.xiaoxiao.BCM2837SDHC;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				RUN_CLANG_STATIC_ANALYZER = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				WRAPPER_EXTENSION = kext;
+			};
+			name = Debug;
+		};
+		00451C662D86F9900092DECE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = NO;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1.0.0d1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = BCM2837SDHC/Info.plist;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_OUTPUT_FORMAT = XML;
+				MACOSX_DEPLOYMENT_TARGET = 13.1;
+				MARKETING_VERSION = 1.1;
+				MODULE_NAME = com.xiaoxiao.BCM2837SDHC;
+				MODULE_VERSION = 1.0.0d1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.xiaoxiao.BCM2837SDHC;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				RUN_CLANG_STATIC_ANALYZER = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				WRAPPER_EXTENSION = kext;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		00451C542D86F9900092DECE /* Build configuration list for PBXProject "BCM2837SDHC" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				00451C622D86F9900092DECE /* Debug */,
+				00451C632D86F9900092DECE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		00451C642D86F9900092DECE /* Build configuration list for PBXNativeTarget "BCM2837SDHC" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				00451C652D86F9900092DECE /* Debug */,
+				00451C662D86F9900092DECE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 00451C512D86F9900092DECE /* Project object */;
+}
