@@ -273,9 +273,9 @@ kern_return_t BCM2837SDHCSlot::CMD2()
     SDCommand command = {
         .opcode = SDCommand::SDCommandCode::AllSendCid,
         .argument = 0,
-        .responseNone = true,
+        .responseNone = false,
         .responseCRC = true,
-        .response136 = false,
+        .response136 = true,
     };
 
     result = SendSDCommand(command);
