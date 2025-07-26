@@ -40,5 +40,7 @@
 		<key>com.xiaoxiao.BCM2837GPIOController</key>
 		<string>1.0.0</string>
 	</dict>
+	<key>OSBundleRequired</key>
+	<string>Root</string>
 </dict>
 </plist>

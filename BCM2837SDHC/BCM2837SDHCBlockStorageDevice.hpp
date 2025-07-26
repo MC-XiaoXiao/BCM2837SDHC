@@ -11,9 +11,14 @@
 #include <IOKit/IOService.h>
 #include <IOKit/storage/IOBlockStorageDevice.h>
 
+class BCM2837SDHCSlot;
+
 class BCM2837SDHCBlockStorageDevice : public IOBlockStorageDevice {
     OSDeclareDefaultStructors(BCM2837SDHCBlockStorageDevice);
 
+    BCM2837SDHCSlot *_slot;
+
+public:
     bool start(IOService *provider) APPLE_KEXT_OVERRIDE;
 
     IOReturn doEjectMedia() APPLE_KEXT_OVERRIDE;
@@ -34,6 +39,8 @@ class BCM2837SDHCBlockStorageDevice : public IOBlockStorageDevice {
     IOReturn reportWriteProtection(bool* isWriteProtected) APPLE_KEXT_OVERRIDE;
     IOReturn doAsyncReadWrite(IOMemoryDescriptor* buffer, UInt64 block, UInt64 nblks,
         IOStorageAttributes* attributes, IOStorageCompletion* completion) APPLE_KEXT_OVERRIDE;
+    
+    IODMACommand *prepareDMACommand(IOMemoryDescriptor *buffer, UInt64 blocks);
 };
 
 #endif /* BCM2837SDHCBlockStorageDevice_hpp */

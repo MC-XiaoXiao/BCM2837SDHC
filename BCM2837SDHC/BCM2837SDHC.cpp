@@ -65,7 +65,7 @@ bool BCM2837SDHC::enableSDGPIO(const char* keyname)
 
 BCM2837SDHCSlot* BCM2837SDHC::createSlot()
 {
-    BCM2837SDHCSlot* slot = new BCM2837SDHCSlot();
+    BCM2837SDHCSlot* slot = new BCM2837SDHCSlot;
 
     if (slot->init()) {
         if (slot->attach(this) && slot->start(this))
