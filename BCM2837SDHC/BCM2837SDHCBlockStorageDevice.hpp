@@ -40,7 +40,7 @@ public:
     IOReturn doAsyncReadWrite(IOMemoryDescriptor* buffer, UInt64 block, UInt64 nblks,
         IOStorageAttributes* attributes, IOStorageCompletion* completion) APPLE_KEXT_OVERRIDE;
     
-    IODMACommand *prepareDMACommand(IOMemoryDescriptor *buffer, UInt64 blocks);
+    IODMACommand *createDMACommand(IOMemoryDescriptor *buffer, UInt64 blocks);
 };
 
 #endif /* BCM2837SDHCBlockStorageDevice_hpp */

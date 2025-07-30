@@ -52,9 +52,9 @@ OSDefineMetaClassAndStructors(BCM2837SDHCSlot, super)
     _hcfg = SDHCFG_BUSY_IRPT_EN;
 
     _maxSegs = 128;
-    setProperty("IOMaximumSegmentCount", 128, 32);
+    setProperty("IOMaximumSegmentCount", _maxSegs, 32);
     _maxBlockSize = 512;
-    setProperty("IOMaximumSegmentByteCount", 524288, 32);
+    setProperty("IOMaximumSegmentByteCount", 0x40000000, 32);
     _pioLimit = 1;
 
     _lock = (lck_spin_t*)IOSimpleLockAlloc();
@@ -63,12 +63,14 @@ OSDefineMetaClassAndStructors(BCM2837SDHCSlot, super)
         return false;
     }
 
-    _mutex = (lck_mtx_t *)IOLockAlloc();
+    _mutex = (lck_mtx_t*)IOLockAlloc();
     if (!_mutex) {
         IOLog("Faild to alloc mutex!\n");
-        IOSimpleLockFree((IOSimpleLock *)_lock);
+        IOSimpleLockFree((IOSimpleLock*)_lock);
         return false;
     }
+
+    queue_init(&_cmdQueue);
 
     _slotThread = thread_call_allocate(ThreadEntry, this);
     if (!_slotThread) {
@@ -166,15 +168,17 @@ IOReturn BCM2837SDHCSlot::CreateDMACommand()
 
     IOByteCount len;
     IOByteCount offset = 0;
-    auto physAddr = memDesc->getPhysicalSegment(offset, &len);
-    if (!physAddr || len != PAGE_SIZE) {
-        IOLog("Phy addr: 0x%08x, size: %d\n", physAddr, len);
+    // auto physAddr = memDesc->getPhysicalSegment(offset, &len);
+    // if (!physAddr || len != PAGE_SIZE) {
+    //     IOLog("Phy addr: 0x%08x, size: %d\n", physAddr, len);
 
-        return kIOReturnError;
-    }
+    //     return kIOReturnError;
+    // }
 
-    auto memMap = memDesc->map();
-    _cb = (struct bcm2835_dma_cb*)memMap->getAddress();
+    // auto memMap = memDesc->map();
+    _cb = (struct bcm2835_dma_cb*)memDesc->getBytesNoCopy();
+    _cbPhysAddr = memDesc->getPhysicalAddress();
+    // IOLog("bcm2835_dma_cb: 0x%016llx, Ph: 0x%08x\n", _cb, _cbPhysAddr);
 
     IODMACommand::SegmentOptions options = {
         .fStructSize = sizeof(options),
@@ -295,14 +299,85 @@ IOReturn BCM2837SDHCSlot::ConfigureSDMedia()
     return kIOReturnSuccess;
 }
 
-IOReturn BCM2837SDHCSlot::SendSDCommand(SDCommand cmd)
+IOReturn BCM2837SDHCSlot::SendAsyncSDCommand(SDCommand* cmd)
+{
+    IOReturn ret;
+    // Add cmd to the command queue
+
+    // lck_mtx_lock(_mutex);
+
+    if (cmd)
+        queue_enter(&_cmdQueue, cmd, SDCommand*, queueChain);
+    // 当前没有正在处理的命令或者数据才能继续
+    if (!_currentCmd && !_data) {
+        if (!queue_empty(&_cmdQueue)) {
+            queue_remove_first(&_cmdQueue, _currentCmd, SDCommand*, queueChain);
+        } else {
+            // No command to process
+            _currentCmd = nullptr;
+
+            // lck_mtx_unlock(_mutex);
+            return kIOReturnSuccess;
+        }
+    } else {
+        // IOLog("BCM2837Slot: Previous command not finished, added to command queue\n");
+
+        // lck_mtx_unlock(_mutex);
+        return kIOReturnSuccess;
+    }
+
+    ret = SendSDCommand(_currentCmd);
+
+    // 队列排到之后才能开始传输
+    if (_data->dmaCommand) {
+        // kprintf("DMACommand: %p\n", sdData->dmaCommand);
+        ret = StartTransfer(_data);
+
+        if (ret != kIOReturnSuccess) {
+            IOLog("Fail to start transfer: %x\n", ret);
+            // lck_mtx_unlock(_mutex);
+            return ret;
+        }
+    }
+
+    // lck_mtx_unlock(_mutex);
+
+    return ret;
+}
+
+IOReturn BCM2837SDHCSlot::SendSyncSDSommand(SDCommand* cmd)
+{
+    lck_mtx_lock(_mutex);
+
+    IOReturn result = SendSDCommand(cmd);
+    if (result == kIOReturnSuccess) {
+        result = FinishCommand();
+    }
+
+    lck_mtx_unlock(_mutex);
+
+    return result;
+}
+
+IOReturn BCM2837SDHCSlot::SendSDCommand(SDCommand* cmd)
 {
     UInt32 sdhsts;
     UInt32 sdcmd;
     uint32_t timeout = 10000;
 
-    if (_useDMA && cmd.data) {
+    if (_useDMA && cmd->data) {
     }
+
+    // if (!_currentCmd) {
+    //     if (cmd) {
+    if (cmd != _currentCmd) {
+        _currentCmd = cmd;
+    }
+    //     } else {
+    //         IOLog("No command to send\n");
+    //         return kIOReturnError;
+    //     }
+    // }
 
     while (Read32(SDCMD) & SDCMD_NEW_FLAG) {
         if (timeout == 0) {
@@ -313,41 +388,143 @@ IOReturn BCM2837SDHCSlot::SendSDCommand(SDCommand cmd)
         IOSleep(10);
     }
 
-    _cmd = cmd;
-
-    lck_mtx_lock(_mutex);
-
     // Clear error flags
     sdhsts = Read32(SDHSTS);
     if (sdhsts & SDHSTS_ERROR_MASK)
         Write32(SDHSTS, sdhsts);
 
-    PrepareData(cmd.data);
-    Write32(SDARG, cmd.argument);
+    PrepareData(_currentCmd->data);
+    Write32(SDARG, _currentCmd->argument);
 
-    sdcmd = static_cast<UInt8>(cmd.opcode) & SDCMD_CMD_MASK;
+    sdcmd = static_cast<UInt8>(_currentCmd->opcode) & SDCMD_CMD_MASK;
 
-    if (cmd.responseNone) {
+    if (_currentCmd->responseNone) {
         sdcmd |= SDCMD_NO_RESPONSE;
     } else {
-        if (cmd.response136)
+        if (_currentCmd->response136)
             sdcmd |= SDCMD_LONG_RESPONSE;
-        if (cmd.responseBusy) {
+        if (_currentCmd->responseBusy) {
             sdcmd |= SDCMD_BUSYWAIT;
         }
     }
 
-    if (cmd.data) {
-        if (cmd.writeCommand) {
+    if (_currentCmd->data) {
+        if (_currentCmd->writeCommand) {
             sdcmd |= SDCMD_WRITE_CMD;
-        } else if (cmd.readCommand) {
+        } else if (_currentCmd->readCommand) {
             sdcmd |= SDCMD_READ_CMD;
         }
     }
 
     Write32(SDCMD, sdcmd | SDCMD_NEW_FLAG);
 
-    lck_mtx_unlock(_mutex);
+    return kIOReturnSuccess;
+}
+
+IOReturn BCM2837SDHCSlot::FinishCommand()
+{
+    // if (!_currentCmd && !_data) {
+    //     IOLog("No current command to finish\n");
+    //     return kIOReturnError;
+    // }
+    IOReturn result;
+    // IOLog("Finish for command %d\n", Read32(SDCMD) & SDCMD_CMD_MASK);
+    if (_currentCmd) {
+
+        result = WaitForCommand();
+        if (result != kIOReturnSuccess) {
+            IOLog("Failed to wait for command completion\n");
+            return result;
+        }
+
+        if (!_currentCmd->responseNone) {
+            if (_currentCmd->response136) {
+                for (int i = 0; i < 4; i++) {
+                    _currentCmd->response[3 - i] = Read32(SDRSP0 + i * 4);
+                    // IOLog("Resp %d: 0x%x\n", i, _currentCmd->response[3 - i]);
+                }
+            } else {
+                _currentCmd->response[0] = Read32(SDRSP0);
+                // IOLog("Read resp 0x%08x\n", _currentCmd->response[0]);
+            }
+        }
+
+        // 如果传输完成，需要先完成CMD18/CMD17。
+        if (_currentCmd->data) {
+            delete _currentCmd;
+            _currentCmd = nullptr;
+        }
+    }
+
+    if (!_data || (_currentCmd && _currentCmd->opcode == SDCommand::SDCommandCode::StopTransmission)) {
+        // kprintf("No data or is CMD12\n");
+        _currentCmd = nullptr;
+    } else if (_dataDone) {
+        _dataDone = false;
+
+        // if (_currentCmd->data && _currentCmd->data->dmaCommand) {
+        //     _currentCmd->data->dmaCommand->complete();
+        //     _currentCmd->data->dmaCommand->clearMemoryDescriptor();
+        //     _currentCmd->data->dmaCommand->release();
+        //     _currentCmd->data->dmaCommand = nullptr;
+        // }
+
+        if (_needStop) {
+            _needStop = false;
+
+            // delete _data;
+            // _data = nullptr;
+
+            // If we need to stop the transmission, we send CMD12
+            // kprintf("Sending CMD12\n");
+            CMD12();
+        } else {
+            WaitForTransfer();
+        }
+        if (_completion.action) {
+            // _currentCmd->data->completion.action(_currentCmd->data->completion.target, _currentCmd->data->completion.parameter, kIOReturnSuccess, _currentCmd->data->blockCount * _currentCmd->data->bufAddr);
+            (_completion.action)(_completion.target, _completion.parameter, kIOReturnSuccess, _dataBlockCount * _maxBlockSize);
+            // kprintf("Completion called, dataBlockCount: %d\n", _dataBlockCount);
+            _dataBlockCount = 0;
+        }
+
+        delete _data;
+        _data = nullptr;
+
+        // Send next command
+        SendAsyncSDCommand(nullptr);
+    }
+
+    return kIOReturnSuccess;
+}
+
+IOReturn BCM2837SDHCSlot::WaitForTransfer()
+{
+    UInt32 timeout = 10000;
+    UInt32 edm, fsm;
+    UInt32 alternateIdle = _data->read ? SDEDM_FSM_READWAIT : SDEDM_FSM_WRITEWAIT1;
+
+    while (1) {
+        edm = Read32(SDEDM);
+        fsm = edm & SDEDM_FSM_MASK;
+
+        if (fsm == SDEDM_FSM_IDENTMODE || fsm == SDEDM_FSM_DATAMODE) {
+            break;
+        }
+
+        if (fsm == alternateIdle) {
+            Write32(SDEDM, edm | SDEDM_FORCE_DATA_MODE);
+            break;
+        }
+
+        if (timeout == 0) {
+            IOLog("Transfer never completed, EDM: 0x%08x, FSM: 0x%08x\n", edm, fsm);
+            return kIOReturnTimeout;
+        }
+
+        timeout--;
+        IOSleep(10);
+    }
 
     return kIOReturnSuccess;
 }
@@ -365,19 +542,19 @@ IOReturn BCM2837SDHCSlot::WaitForCommand()
     }
 
     if (sdcmd & SDCMD_NEW_FLAG) {
-        IOLog("BCM2837Slot: Command %d never completed\n", _cmd.opcode);
+        IOLog("BCM2837Slot: Command %d never completed\n", _currentCmd->opcode);
         return kIOReturnBusy;
     } else if (sdcmd & SDCMD_FAIL_FLAG) {
         UInt32 sdhsts = Read32(SDHSTS);
 
         Write32(SDHSTS, SDHSTS_ERROR_MASK);
-        if ((sdhsts & SDHSTS_CRC7_ERROR) && _cmd.opcode == SDCommand::SDCommandCode::SendOpCond) {
+        if ((sdhsts & SDHSTS_CRC7_ERROR) && _currentCmd->opcode == SDCommand::SDCommandCode::SendOpCond) {
             // IOLog("")
         } else {
             if (sdhsts & SDHSTS_CMD_TIME_OUT) {
-                IOLog("BCM2837Slot: Command %d timeout\n", _cmd.opcode);
+                IOLog("BCM2837Slot: Command %d timeout\n", _currentCmd->opcode);
             } else {
-                IOLog("BCM2837SDHC: Unexpected command %d error\n", _cmd.opcode);
+                IOLog("BCM2837SDHC: Unexpected command %d error\n", _currentCmd->opcode);
             }
 
             UInt32 edm = Read32(SDEDM);
@@ -386,18 +563,6 @@ IOReturn BCM2837SDHCSlot::WaitForCommand()
                 Write32(SDEDM, edm | SDEDM_FORCE_DATA_MODE);
 
             return kIOReturnError;
-        }
-    }
-
-    if (!_cmd.responseNone) {
-        if (_cmd.response136) {
-            for (int i = 0; i < 4; i++) {
-                _cmd.response[3 - i] = Read32(SDRSP0 + i * 4);
-                IOLog("Resp %d: 0x%x\n", i, _cmd.response[3 - i]);
-            }
-        } else {
-            _cmd.response[0] = Read32(SDRSP0);
-            IOLog("Read resp 0x%08x\n", _cmd.response[0]);
         }
     }
 
@@ -415,15 +580,15 @@ IOReturn BCM2837SDHCSlot::CMD0()
         .responseNone = true,
     };
 
-    result = SendSDCommand(command);
+    result = SendSyncSDSommand(&command);
     if (result == kIOReturnSuccess) {
-        result = WaitForCommand();
+        // result = FinishCommand();
     }
 
     return result;
 }
 
-IOReturn BCM2837SDHCSlot::CMD2()
+IOReturn BCM2837SDHCSlot::CMD2(UInt32* cid)
 {
     IOReturn result;
     SDCommand command = {
@@ -434,27 +599,39 @@ IOReturn BCM2837SDHCSlot::CMD2()
         .response136 = true,
     };
 
-    result = SendSDCommand(command);
+    result = SendSyncSDSommand(&command);
     if (result == kIOReturnSuccess) {
-        result = WaitForCommand();
+        // result = FinishCommand();
+
+        if (cid) {
+            for (int i = 0; i < 4; i++) {
+                cid[i] = command.response[i];
+            }
+        }
     }
 
     return result;
 }
 
-IOReturn BCM2837SDHCSlot::CMD3(UInt32 rca)
+IOReturn BCM2837SDHCSlot::CMD3(UInt32* rca)
 {
+    if (!rca) {
+        return kIOReturnBadArgument;
+    }
+
     IOReturn result;
     SDCommand command = {
         .opcode = SDCommand::SDCommandCode::SendRelativeAddr,
-        .argument = rca << 16,
+        .argument = *rca << 16,
         .responseNone = false,
         .responseCRC = true,
     };
 
-    result = SendSDCommand(command);
+    result = SendSyncSDSommand(&command);
     if (result == kIOReturnSuccess) {
-        result = WaitForCommand();
+        // result = FinishCommand();
+
+        *rca = command.response[0] >> 16 & 0xFFFF;
     }
 
     return result;
@@ -511,10 +688,10 @@ IOReturn BCM2837SDHCSlot::CMD6(UInt8 mode, UInt32 group, UInt8 value)
         .responseCRC = true,
     };
 
-    result = SendSDCommand(command);
-    if (result == kIOReturnSuccess) {
-        result = WaitForCommand();
-    }
+    result = SendSyncSDSommand(&command);
+    // if (result == kIOReturnSuccess) {
+    //     result = FinishCommand();
+    // }
 
     return result;
 }
@@ -529,10 +706,10 @@ IOReturn BCM2837SDHCSlot::CMD7(UInt32 rca)
         .responseCRC = true,
     };
 
-    result = SendSDCommand(command);
-    if (result == kIOReturnSuccess) {
-        result = WaitForCommand();
-    }
+    result = SendSyncSDSommand(&command);
+    // if (result == kIOReturnSuccess) {
+    //     result = FinishCommand();
+    // }
 
     return result;
 }
@@ -547,16 +724,20 @@ IOReturn BCM2837SDHCSlot::CMD8(UInt32 ocr)
         .responseNone = false,
     };
 
-    result = SendSDCommand(command);
-    if (result == kIOReturnSuccess) {
-        result = WaitForCommand();
-    }
+    result = SendSyncSDSommand(&command);
+    // if (result == kIOReturnSuccess) {
+    //     result = FinishCommand();
+    // }
 
     return result;
 }
 
-IOReturn BCM2837SDHCSlot::CMD9(UInt32 rca)
+IOReturn BCM2837SDHCSlot::CMD9(UInt32 rca, UInt32* csd)
 {
+    if (!csd) {
+        return kIOReturnBadArgument;
+    }
+
     IOReturn result;
     SDCommand command = {
         .opcode = SDCommand::SDCommandCode::SendCsd,
@@ -566,9 +747,13 @@ IOReturn BCM2837SDHCSlot::CMD9(UInt32 rca)
         .response136 = true,
     };
 
-    result = SendSDCommand(command);
+    result = SendSyncSDSommand(&command);
     if (result == kIOReturnSuccess) {
-        result = WaitForCommand();
+        // result = FinishCommand();
+
+        for (int i = 0; i < 4; i++) {
+            csd[i] = command.response[i];
+        }
     }
 
     return result;
@@ -584,10 +769,10 @@ IOReturn BCM2837SDHCSlot::CMD55(UInt32 rca)
         .responseNone = false,
     };
 
-    result = SendSDCommand(command);
-    if (result == kIOReturnSuccess) {
-        result = WaitForCommand();
-    }
+    result = SendSyncSDSommand(&command);
+    // if (result == kIOReturnSuccess) {
+    //     result = FinishCommand();
+    // }
 
     return result;
 }
@@ -603,10 +788,10 @@ IOReturn BCM2837SDHCSlot::ACMD6(UInt32 busWidth)
             .responseNone = false,
             .responseCRC = true,
         };
-        result = SendSDCommand(command);
-        if (result == kIOReturnSuccess) {
-            result = WaitForCommand();
-        }
+        result = SendSyncSDSommand(&command);
+        // if (result == kIOReturnSuccess) {
+        //     result = FinishCommand();
+        // }
     }
 
     return result;
@@ -636,9 +821,9 @@ IOReturn BCM2837SDHCSlot::CMD12()
         .responseBusy = true,
     };
 
-    result = SendSDCommand(command);
+    result = SendSDCommand(&command);
     if (result == kIOReturnSuccess) {
-        result = WaitForCommand();
+        result = FinishCommand();
     }
 
     return result;
@@ -647,7 +832,7 @@ IOReturn BCM2837SDHCSlot::CMD12()
 IOReturn BCM2837SDHCSlot::CMD17(SDData* sdData)
 {
     IOReturn result;
-    SDCommand command = {
+    SDCommand* command = new SDCommand {
         .opcode = SDCommand::SDCommandCode::ReadSingleBlock,
         .argument = sdData->block,
         .responseNone = false,
@@ -655,18 +840,22 @@ IOReturn BCM2837SDHCSlot::CMD17(SDData* sdData)
         .readCommand = true,
         .data = sdData,
     };
-    IOLog("CMD17\n");
-
-    result = SendSDCommand(command);
+    // IOLog("CMD17\n");
+    lck_mtx_lock(_mutex);
+    result = SendAsyncSDCommand(command);
     if (result == kIOReturnSuccess) {
-        if (sdData->dmaCommand) {
-            result = StartTransfer(sdData);
-            if (result != kIOReturnSuccess)
-                return result;
-        }
+        // kprintf("DMACommand: %p\n", sdData->dmaCommand);
+        // if (sdData->dmaCommand) {
+        //     result = StartTransfer(sdData);
+        //     if (result != kIOReturnSuccess) {
+        //         lck_mtx_unlock(_mutex);
+        //         return result;
+        //     }
+        // }
 
-        result = WaitForCommand();
+        result = FinishCommand();
     }
+    lck_mtx_unlock(_mutex);
 
     return result;
 }
@@ -674,7 +863,7 @@ IOReturn BCM2837SDHCSlot::CMD17(SDData* sdData)
 IOReturn BCM2837SDHCSlot::CMD18(SDData* sdData)
 {
     IOReturn result;
-    SDCommand command = {
+    SDCommand* command = new SDCommand {
         .opcode = SDCommand::SDCommandCode::ReadMultipleBlock,
         .argument = sdData->block,
         .responseNone = false,
@@ -682,24 +871,34 @@ IOReturn BCM2837SDHCSlot::CMD18(SDData* sdData)
         .readCommand = true,
         .data = sdData,
     };
-    IOLog("CMD18\n");
-
-    result = SendSDCommand(command);
+    // IOLog("CMD18\n");
+    lck_mtx_lock(_mutex);
+    result = SendAsyncSDCommand(command);
     if (result == kIOReturnSuccess) {
-        if (sdData->dmaCommand) {
-            result = StartTransfer(sdData);
-            if (result != kIOReturnSuccess)
-                return result;
-        }
+        // if (sdData->dmaCommand) {
+        //     // kprintf("DMACommand: %p\n", sdData->dmaCommand);
+        //     result = StartTransfer(sdData);
 
-        result = WaitForCommand();
+        //     if (result != kIOReturnSuccess) {
+        //         IOLog("Fail to start transfer: %x\n", result);
+        //         lck_mtx_unlock(_mutex);
+        //         return result;
+        //     }
+        // }
+
+        result = FinishCommand();
     }
+    lck_mtx_unlock(_mutex);
 
     return result;
 }
 
-IOReturn BCM2837SDHCSlot::ACMD41(UInt32 hcs, UInt32 switch1V8, UInt32 voltageWindow)
+IOReturn BCM2837SDHCSlot::ACMD41(UInt32 hcs, UInt32 switch1V8, UInt32 voltageWindow, UInt32* ocr)
 {
+    if (!ocr) {
+        return kIOReturnBadArgument;
+    }
+
     IOReturn result;
     result = CMD55(0);
     if (!result) {
@@ -708,9 +907,11 @@ IOReturn BCM2837SDHCSlot::ACMD41(UInt32 hcs, UInt32 switch1V8, UInt32 voltageWin
             .argument = ((hcs & 1) << 30) | ((switch1V8 & 1) << 24) | (voltageWindow & 0xFFFFFF),
             .responseNone = false,
         };
-        result = SendSDCommand(command);
+        result = SendSyncSDSommand(&command);
         if (result == kIOReturnSuccess) {
-            result = WaitForCommand();
+            // result = FinishCommand();
+
+            *ocr = command.response[0];
         }
     } else {
         IOLog("Fail to send CMD55\n");
@@ -737,10 +938,20 @@ void BCM2837SDHCSlot::PrepareData(SDData* data)
     if (!data)
         return;
 
+    _dataDone = false;
+    _dataBlockCount = data->blockCount;
+    _data = data;
+
+    if (_currentCmd->opcode == SDCommand::SDCommandCode::ReadMultipleBlock)
+        _needStop = true;
+
+    _completion = data->completion;
+
     SetTransferIRQs(data);
 
     Write32(SDHBCT, _maxBlockSize);
     Write32(SDHBLC, data->blockCount);
+    // IOLog("SDHBLC: 0x%08x\n", data->blockCount);
 }
 
 IOReturn BCM2837SDHCSlot::StartTransfer(SDData* data)
@@ -750,30 +961,69 @@ IOReturn BCM2837SDHCSlot::StartTransfer(SDData* data)
     UInt32 segmentNum = 1;
     IODMACommand::Segment32 segment;
 
-    if ((result = data->dmaCommand->genIOVMSegments(&offset, &segment, &segmentNum))) {
-        return result;
+    if (!data || !data->dmaCommand) {
+        IOLog("No data to transfer\n");
+        return kIOReturnBadArgument;
     }
 
-    IOLog("Segment at 0x%08x, num: %d\n", segment.fIOVMAddr, segmentNum);
+    UInt32 length = data->blockCount * _maxBlockSize;
 
-    // gen control block
-    if (data->blockCount * _maxBlockSize > 0x40000000) {
-        IOLog("Block size too large: %d\n", data->blockCount * _maxBlockSize);
-        return kIOReturnError;
+    _drainWords = 0;
+    if ((data->blockCount > 1) && (data->read)) {
+        UInt32 len = min((FIFO_READ_THRESHOLD - 1) * 4, length);
+        length -= len;
+        _drainOffset = length;
+
+        _drainWords = len / 4;
+        // IOLog("Draining %d words, offset: %d\n", _drainWords, _drainOffset);
     }
-    _cb->src = _memoryMap->getPhysicalAddress() + SDDATA;
-    _cb->dst = segment.fIOVMAddr;
-    _cb->length = data->blockCount * _maxBlockSize;
-    _cb->stride = 0;
 
-    IOLog("CB src: 0x%08x, dst: 0x%08x, length: %d\n", _cb->src, _cb->dst, _cb->length);
+    // if ((result = data->dmaCommand->genIOVMSegments(&offset, &segment, &segmentNum))) {
+    //     IOLog("Fail to gen iovm segments: %x\n", result);
+    //     return result;
+    // }
+
+    // IOLog("Segment at 0x%016llx, num: %d\n", segment.fIOVMAddr, segmentNum);
+
+    // // gen control block
+    // if (data->blockCount * _maxBlockSize > 0x40000000) {
+    //     IOLog("Block size too large: %d\n", data->blockCount * _maxBlockSize);
+    //     return kIOReturnError;
+    // }
+
+    // 处理每一个段
+    bzero(_cb, sizeof(struct bcm2835_dma_cb) * _maxSegs);
+    for (int i = 0; i < _maxSegs; i++) {
+        if (data->dmaCommand->gen32IOVMSegments(&offset, &segment, &segmentNum)) {
+            IOLog("Fail to gen iovm segments: %x\n", result);
+            break;
+        }
+        // IOLog("Segment at 0x%016llx, num: %d, offset: 0x%x\n", segment.fIOVMAddr, segmentNum, offset);
+
+        _cb[i].src = BUS_ADDR(_memoryMap->getPhysicalAddress()) + SDDATA;
+        _cb[i].dst = segment.fIOVMAddr;
+        _cb[i].length = segment.fLength;
+        _cb[i].stride = 0;
+        _cb[i].next = 0;
+
+        if (offset < length) {
+            _cb[i].next = _cbPhysAddr + sizeof(struct bcm2835_dma_cb) * (i + 1);
+            // IOLog("CB[%d]: src: 0x%08x, dst: 0x%08llx, length: %d, stride: %d, next: 0x%08x\n",
+            //     i, _cb[i].src, _cb[i].dst, _cb[i].length, _cb[i].stride, _cb[i].next);
+        } else {
+            // IOLog("CB[%d]: src: 0x%08x, dst: 0x%08llx, length: %d, stride: %d, next: 0x%08x\n",
+            //     i, _cb[i].src, _cb[i].dst, _cb[i].length, _cb[i].stride, _cb[i].next);
+            break;
+        }
+    }
+
     if (data->read)
         if ((result = _dmaEventSource->startDMACommand(_sdDMACommand, kIODirectionIn, _cb->length, 0))) {
             IOLog("Faild to start dma command: %x\n", result);
             return result;
         }
 
-    IOLog("End transfer\n");
+    // IOLog("End transfer\n");
 
     return kIOReturnSuccess;
 }
@@ -783,8 +1033,8 @@ IOReturn BCM2837SDHCSlot::ProcessOCR()
     IOReturn result = kIOReturnSuccess;
     UInt32 ocr;
     if (!_voltageWindow) {
-        result = ACMD41(0, 0, 0);
-        ocr = _cmd.response[0];
+        result = ACMD41(0, 0, 0, &ocr);
+        // ocr = _currentCmd->response[0];
         if (!result) {
             _voltageWindow = ocr & 0xFF8000;
         }
@@ -792,9 +1042,9 @@ IOReturn BCM2837SDHCSlot::ProcessOCR()
 
     UInt32 timeout = 0;
     while (timeout < 40) {
-        result = ACMD41(1, 0, _voltageWindow);
+        result = ACMD41(1, 0, _voltageWindow, &ocr);
 
-        ocr = _cmd.response[0];
+        // ocr = _currentCmd->response[0];
         _voltageWindow = ocr & 0xFF8000;
         if ((ocr >> 31) & 1) {
             break;
@@ -813,9 +1063,10 @@ IOReturn BCM2837SDHCSlot::ProcessOCR()
 
 IOReturn BCM2837SDHCSlot::GetCID()
 {
-    IOReturn result = CMD2();
+    UInt32 cid[4];
+    IOReturn result = CMD2(cid);
     if (!result) {
-        ParseCIDRegister(_cmd.response);
+        ParseCIDRegister(cid);
     }
 
     return result;
@@ -823,18 +1074,20 @@ IOReturn BCM2837SDHCSlot::GetCID()
 
 IOReturn BCM2837SDHCSlot::GetRCA()
 {
-    IOReturn result = CMD3(0);
+    _sdRCA = 0;
+    IOReturn result = CMD3(&_sdRCA);
 
-    _sdRCA = _cmd.response[0] >> 16 & 0xFFFF;
+    // _sdRCA = _currentCmd->response[0] >> 16 & 0xFFFF;
 
     return result;
 }
 
 IOReturn BCM2837SDHCSlot::GetCSD()
 {
-    IOReturn result = CMD9(_sdRCA);
+    UInt32 csd[4];
+    IOReturn result = CMD9(_sdRCA, csd);
     if (!result) {
-        ParseCSDRegister(_cmd.response);
+        ParseCSDRegister(csd);
     }
 
     return result;
@@ -967,27 +1220,42 @@ void BCM2837SDHCSlot::TransferData(bool isRead)
     UInt32 sdhsts;
     UInt32 sddat;
     UInt32 timeout = 10000;
-    UInt32* buf = (UInt32*)(_cmd.data->bufAddr);
+    // UInt32* buf = (UInt32*)(_currentCmd->data->bufAddr);
+    UInt32 offset = _data->offset;
 
-    kprintf("BCM2837SDHCSlot::TransferData, isRead: %d, blockCount: %d\n", isRead, _cmd.data->blockCount);
-    kprintf("bufAddr: 0x%08llx\n", _cmd.data->bufAddr);
-    if (buf == nullptr) {
-        kprintf("TransferData: bufAddr is null\n");
+    // kprintf("BCM2837SDHCSlot::TransferData, isRead: %d, blockCount: %d\n", isRead, _currentCmd->data->blockCount);
+    // kprintf("bufAddr: 0x%08llx\n", buf);
+    // if (buf == nullptr) {
+    //     kprintf("TransferData: bufAddr is null\n");
+    //     return;
+    // }
+
+    if (!_data->buffer) {
+        kprintf("TransferData: No buffer provided for data transfer\n");
         return;
     }
 
     if (isRead) {
-        // for (int i = 0; i < _cmd.data->blockCount; i++) {
+        // for (int i = 0; i < _currentCmd->data->blockCount; i++) {
         for (int j = 0; j < _maxBlockSize / sizeof(UInt32); j++) {
             sddat = Read32(SDDATA);
-            *(buf++) = sddat;
-            // kprintf("Read data: 0x%08x\n", sddat);
-            // Process the read data as needed
+
+            _data->buffer->writeBytes(offset, &sddat, sizeof(UInt32));
+            offset += sizeof(UInt32);
         }
         // }
-        _cmd.data->bufAddr += _maxBlockSize;
+        // _currentCmd->data->bufAddr += _maxBlockSize;
+        _data->offset += _maxBlockSize;
     } else {
-        // Write data logic can be implemented here
+    }
+
+    sdhsts = Read32(SDHSTS);
+    if (sdhsts & (SDHSTS_CRC16_ERROR | SDHSTS_CRC7_ERROR | SDHSTS_FIFO_ERROR)) {
+        kprintf("TransferData: Error occurred, SDHSTS: 0x%08x\n", sdhsts);
+        // Handle error
+    } else if (sdhsts & (SDHSTS_CMD_TIME_OUT | SDHSTS_REW_TIME_OUT)) {
+        kprintf("TransferData: Timeout occurred, SDHSTS: 0x%08x\n", sdhsts);
+        // Handle timeout
     }
 }
 
@@ -997,52 +1265,119 @@ void BCM2837SDHCSlot::HandleInterrupt(OSObject* owner, IOInterruptEventSource* s
     UInt32 intmask;
     // kprintf("BCM2837SDHCSlot::HandleInterrupt\n");
 
+    // IOLog("Interrupt for command %d\n", Read32(SDCMD) & SDCMD_CMD_MASK);
+
     lck_spin_lock(slot->_lock);
 
     intmask = slot->Read32(SDHSTS);
+    // kprintf("Interrupt mask: 0x%08x\n", intmask);
 
     slot->Write32(SDHSTS, SDHSTS_BUSY_IRPT | SDHSTS_BLOCK_IRPT | SDHSTS_SDIO_IRPT | SDHSTS_DATA_FLAG);
-    if (slot->_cmd.data) {
-        UInt64 tmpBlockCount = slot->_cmd.data->blockCount;
-        if (slot->_cmd.data->read) {
-            kprintf("Read %d blocks\n", slot->_cmd.data->blockCount);
-            slot->TransferData(true);
-            slot->_cmd.data->blockCount--;
-        } else {
-            kprintf("Write %d blocks\n", slot->_cmd.data->blockCount);
-        }
 
-        // 需要同步
-        if ((slot->_cmd.data->blockCount == 0) || (intmask & (SDHSTS_CRC16_ERROR | SDHSTS_FIFO_ERROR)) || (intmask & SDHSTS_REW_TIME_OUT)) {
-            // Transfer complete
-            slot->_hcfg &= ~(SDHCFG_DATA_IRPT_EN | SDHCFG_BLOCK_IRPT_EN);
-            slot->Write32(SDHCFG, slot->_hcfg);
-
-            if (slot->_cmd.data->completion.action) {
-                // kprintf("complete at %p\n", slot->_cmd.data->completion.action);
-                kprintf("complete data size: %d\n", tmpBlockCount * slot->_maxBlockSize);
-                (slot->_cmd.data->completion.action)(slot->_cmd.data->completion.target, slot->_cmd.data->completion.parameter, kIOReturnSuccess, tmpBlockCount * slot->_maxBlockSize);
+    if (slot->_data) {
+        // kprintf("Processing data...\n");
+        if (!slot->_data->dmaCommand) {
+            if (slot->_data->read) {
+                // kprintf("Read %d blocks\n", slot->_data->blockCount);
+                slot->TransferData(true);
+                slot->_data->blockCount--;
             } else {
-                kprintf("No complete callback provided for data transfer\n");
-            }
-
-            delete slot->_cmd.data;
-            slot->_cmd.data = nullptr;
-
-            if (slot->_cmd.opcode == SDCommand::SDCommandCode::ReadMultipleBlock || slot->_cmd.opcode == SDCommand::SDCommandCode::WriteMultipleBlock) {
-                // CMD12 to stop transmission
-                kprintf("CMD12 to stop transmission\n");
-                slot->CMD12();
+                kprintf("Write %d blocks\n", slot->_data->blockCount);
+                slot->TransferData(false);
+                slot->_data->blockCount--;
             }
         }
     }
 
     lck_spin_unlock(slot->_lock);
+
+    lck_mtx_lock(slot->_mutex);
+
+    // 需要发送CMD12
+    if (intmask & SDHSTS_BUSY_IRPT) {
+        // kprintf("Have SDHSTS_BUSY_IRPT\n");
+        // if (_needStop)
+        //     kprintf("Now need CMD12\n");
+        FinishCommand();
+    }
+
+    if (slot->_data) {
+        if ((slot->_data->blockCount == 0) || (intmask & (SDHSTS_CRC16_ERROR | SDHSTS_FIFO_ERROR)) || (intmask & SDHSTS_REW_TIME_OUT)) {
+            // Transfer complete
+            slot->_hcfg &= ~(SDHCFG_DATA_IRPT_EN | SDHCFG_BLOCK_IRPT_EN);
+            slot->Write32(SDHCFG, slot->_hcfg);
+            // kprintf("Transfer complete.\n");
+
+            // if (slot->_currentCmd->data->completion.action) {
+            //     // kprintf("complete at %p\n", slot->_currentCmd->data->completion.action);
+            //     kprintf("complete data size: %d\n", _dataBlockCount * slot->_maxBlockSize);
+            //     // (slot->_currentCmd->data->completion.action)(slot->_currentCmd->data->completion.target, slot->_currentCmd->data->completion.parameter, kIOReturnSuccess, _dataBlockCount * slot->_maxBlockSize);
+            // } else {
+            //     kprintf("No complete callback provided for data transfer\n");
+            // }
+
+            slot->_dataDone = true;
+            FinishCommand();
+        } else {
+            // kprintf("Have data, but block count: %d\n", slot->_data->blockCount);
+        }
+    }
+
+    lck_mtx_unlock(slot->_mutex);
 }
 
 void BCM2837SDHCSlot::DMAComplete(OSObject* owner, IODMAEventSource* dmaES, IODMACommand* dmaCommand, IOReturn status, IOByteCount actualByteCount, AbsoluteTime timeStamp)
 {
-    kprintf("BCM2837SDHCSlot::DMAComplete\n");
+    BCM2837SDHCSlot* slot = OSDynamicCast(BCM2837SDHCSlot, owner);
+    // kprintf("BCM2837SDHCSlot::DMAComplete\n");
+    if (!slot) {
+        kprintf("DMAComplete: slot is null\n");
+        return;
+    }
+
+    lck_mtx_lock(slot->_mutex);
+
+    if (slot->_data && slot->_data->dmaCommand) {
+        slot->_data->dmaCommand->complete();
+        slot->_data->dmaCommand->clearMemoryDescriptor();
+        slot->_data->dmaCommand->release();
+        slot->_data->dmaCommand = nullptr;
+    }
+
+    // 处理剩下的数据
+    if (slot->_drainWords) {
+        // auto map = slot->_currentCmd->data->buffer->map();
+
+        // UInt32* buf = (UInt32*)(slot->_currentCmd->data->bufAddr + slot->_drainOffset);
+        for (int i = 0; i < slot->_drainWords; i++) {
+            UInt32 edm = slot->Read32(SDEDM);
+            if ((edm >> 4) & 0x1F) {
+                UInt32 data = slot->Read32(SDDATA);
+                slot->_data->buffer->writeBytes(slot->_drainOffset + i * sizeof(UInt32), &data, sizeof(UInt32));
+                // kprintf("Read data: 0x%08x\n", data);
+            }
+        }
+        slot->_drainWords = 0;
+    }
+
+    slot->_hcfg &= ~(SDHCFG_DATA_IRPT_EN | SDHCFG_BLOCK_IRPT_EN);
+    slot->Write32(SDHCFG, slot->_hcfg);
+
+    slot->_dataDone = true;
+    // kprintf("DMA data done\n");
+
+    if (slot->_currentCmd) {
+        // slot->_dataBlockCount = slot->_currentCmd->data->blockCount;
+
+        // slot->FinishCommand();
+        // kprintf("DMAComplete: data block count: %d\n", slot->_dataBlockCount);
+
+    } else {
+        // kprintf("DMAComplete: No current command or data available\n");
+        slot->FinishCommand();
+    }
+
+    lck_mtx_unlock(slot->_mutex);
 }
 
 void BCM2837SDHCSlot::SetPower(bool power)

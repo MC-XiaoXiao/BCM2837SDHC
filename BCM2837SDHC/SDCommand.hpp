@@ -10,6 +10,7 @@
 
 #include <IOKit/IODMACommand.h>
 #include <IOKit/storage/IOStorage.h>
+#include <IOKit/IOTypes.h>
 
 // struct bcm2835_dma_cb {
 //     uint32_t info;
@@ -26,13 +27,16 @@ struct bcm2835_dma_cb;
 struct SDData {
     UInt32 block;
     UInt64 blockCount;
+    UInt64 offset = 0;
     bool read;
-    IODMACommand *dmaCommand;
     IOVirtualAddress bufAddr;
+    IOMemoryDescriptor *buffer;
+    IODMACommand *dmaCommand;
     IOStorageCompletion completion;
 };
 
 struct SDCommand {
+    queue_chain_t queueChain;
     enum class SDCommandCode : UInt8 {
         GoIdleState = 0,          // CMD0
         SendOpCond = 1,           // CMD1
@@ -75,19 +79,19 @@ struct SDCommand {
         SdioRwExtended = 50        // CMD50
     };
 
-    SDData *data;
+    SDData *data = nullptr;
 
     IODMACommand* _sdDMACommand;
     struct bcm2835_dma_cb* controlBlock;
     IODMACommand::Segment32 segment;    // 指向目标地址
     SDCommandCode opcode;
     UInt32 argument;
-    bool responseNone : 1;
-    bool response136 : 1;
-    bool responseCRC : 1;
-    bool responseBusy : 1;
-    bool writeCommand : 1;
-    bool readCommand : 1;
+    bool responseNone : 1 = false;
+    bool response136 : 1 = false;
+    bool responseCRC : 1 = false;
+    bool responseBusy : 1 = false;
+    bool writeCommand : 1 = false;
+    bool readCommand : 1 = false;
     UInt32 response[4];
 
 

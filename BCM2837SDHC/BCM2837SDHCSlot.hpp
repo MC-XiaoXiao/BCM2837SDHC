@@ -15,6 +15,8 @@
 
 #include "SDCommand.hpp"
 
+#define BUS_ADDR(x) (((x) & 0x00FFFFFF) | 0x7E000000) // BCM2835 DMA bus address
+
 struct bcm2835_dma_cb {
     uint32_t info;
     uint32_t src;
@@ -45,7 +47,11 @@ private:
     UInt32 _hcfg;
     UInt32 _pioLimit;
 
-    SDCommand _cmd;
+    queue_head_t _cmdQueue = {};
+    SDCommand *_currentCmd = nullptr;
+    SDData *_data = nullptr;
+    bool _needStop = false;
+
     UInt32 _voltageWindow;
     struct {
         UInt32 manfid;
@@ -72,9 +78,16 @@ private:
     IODMAEventSource* _dmaEventSource;
     IODMACommand* _sdDMACommand;
 
+    bool _dataDone;
+    UInt32 _dataBlockCount = 0;
+    IOStorageCompletion _completion;
+
     struct bcm2835_dma_cb* _cb;
-    lck_spin_t *_lock;
-    lck_mtx_t *_mutex;
+    IOPhysicalAddress _cbPhysAddr;
+    UInt32 _drainWords = 0;
+    UInt32 _drainOffset = 0;
+    lck_spin_t* _lock;
+    lck_mtx_t* _mutex;
 
 public:
     bool start(IOService* provider) APPLE_KEXT_OVERRIDE;
@@ -91,26 +104,30 @@ public:
     IOReturn ConfigureCard();
     IOReturn ConfigureSDMedia();
     IOReturn StartDMA();
-    IOReturn SendSDCommand(SDCommand cmd);
+    IOReturn SendAsyncSDCommand(SDCommand* cmd);
+    IOReturn SendSyncSDSommand(SDCommand* cmd);
+    IOReturn SendSDCommand(SDCommand *cmd);
     IOReturn WaitForCommand();
+    IOReturn WaitForTransfer();
+    IOReturn FinishCommand();
     IOReturn CMD0();
-    IOReturn CMD2();
-    IOReturn CMD3(UInt32 rca);
+    IOReturn CMD2(UInt32 *cid);
+    IOReturn CMD3(UInt32 *rca);
     IOReturn CMD6(UInt8 mode, UInt32 group, UInt8 value);
     IOReturn CMD7(UInt32 rca);
     IOReturn CMD8(UInt32 ocr);
-    IOReturn CMD9(UInt32 rca);
+    IOReturn CMD9(UInt32 rca, UInt32* csd);
     IOReturn ACMD6(UInt32 busWidth);
-    IOReturn AsyncRead(SDData *sdData);
+    IOReturn AsyncRead(SDData* sdData);
     IOReturn CMD12();
-    IOReturn CMD17(SDData *sdData);
-    IOReturn CMD18(SDData *sdData);
+    IOReturn CMD17(SDData* sdData);
+    IOReturn CMD18(SDData* sdData);
     IOReturn CMD55(UInt32 rca);
-    IOReturn ACMD41(UInt32 hcs, UInt32 switch1V8, UInt32 voltageWindow);
+    IOReturn ACMD41(UInt32 hcs, UInt32 switch1V8, UInt32 voltageWindow, UInt32 *ocr);
 
-    void SetTransferIRQs(SDData *data);
-    void PrepareData(SDData *data);
-    IOReturn StartTransfer(SDData *data);
+    void SetTransferIRQs(SDData* data);
+    void PrepareData(SDData* data);
+    IOReturn StartTransfer(SDData* data);
     void TransferData(bool isRead);
 
     IOReturn ProcessOCR();
@@ -121,7 +138,7 @@ public:
     void ParseCSDRegister(UInt32* csd);
     IOReturn SetHighSpeedMode();
 
-    char *GetProductName();
+    char* GetProductName();
     UInt32 GetBlockSize();
     UInt32 GetCSize();
     UInt32 GetCapacity();

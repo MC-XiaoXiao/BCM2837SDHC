@@ -45,7 +45,7 @@ IOReturn BCM2837SDHCBlockStorageDevice::doFormatMedia(UInt64 byteCapacity)
 UInt32 BCM2837SDHCBlockStorageDevice::doGetFormatCapacities(UInt64* capacities, UInt32 capacitiesMaxCount) const
 {
     IOLog("BCM2837SDHCBlockStorageDevice::doGetFormatCapacities\n");
-    if(!capacities)
+    if (!capacities)
         return 1;
 
     if (capacitiesMaxCount < 1)
@@ -132,30 +132,35 @@ IOReturn BCM2837SDHCBlockStorageDevice::reportWriteProtection(bool* isWriteProte
 IOReturn BCM2837SDHCBlockStorageDevice::doAsyncReadWrite(IOMemoryDescriptor* buffer, UInt64 block, UInt64 nblks,
     IOStorageAttributes* attributes, IOStorageCompletion* completion)
 {
-    IOLog("doAsyncReadWrite: block %d, number %d\n\n\n\n", block, nblks);
-    IOVirtualAddress vmAddr = buffer->map()->getVirtualAddress();
-    IOLog("Buffer vmaddr at 0x%016llx\n", vmAddr);
+    auto map = buffer->map();
+    // IOVirtualAddress vmAddr = map->getVirtualAddress();
+    // IOLog("Buffer vmaddr at 0x%016llx, phy: 0x%08lx\n", vmAddr, buffer->getPhysicalAddress());
+    // map->unmap();
+    // map->release();
 
     bool isRead = buffer->getDirection() == kIODirectionIn && buffer->getDirection() != kIODirectionOut;
-    SDData* data = new SDData {
-        .block = static_cast<UInt32>(block),
-        .blockCount = nblks,
-        .read = isRead,
-        // .dmaCommand = prepareDMACommand(buffer, nblks),
-        .dmaCommand = nullptr,
-        .bufAddr = vmAddr,
-        .dmaCommand = nullptr,
-        .completion = *completion,
-    };
-    kprintf("142 complete at %p\n", completion->action);
+    // IOLog("doAsyncReadWrite: block %d, number %d, isRead: %d\n", block, nblks, isRead);
 
-    if (!data->dmaCommand) {
-        IOLog("Faild to create dma command\n");
-    }
+    // if (!data->dmaCommand) {
+    //     IOLog("Faild to create dma command\n");
+    // }
+    if (isRead) {
+        SDData* data = new SDData {
+            .block = static_cast<UInt32>(block),
+            .blockCount = nblks,
+            .read = isRead,
+            .dmaCommand = nblks > 1 ? createDMACommand(buffer, nblks) : nullptr,
+            // .bufAddr = vmAddr,
+            .buffer = buffer,
+            .completion = *completion,
+        };
 
-    if (_slot->AsyncRead(data)) {
-        IOLog("Faild to async read\n");
-        return kIOReturnError;
+        if (_slot->AsyncRead(data)) {
+            IOLog("Faild to async read\n");
+            return kIOReturnError;
+        }
+    } else {
+        IOStorage::complete(completion, kIOReturnSuccess, nblks * _slot->GetBlockSize());
     }
 
     // SDCommand command = {};
@@ -163,7 +168,7 @@ IOReturn BCM2837SDHCBlockStorageDevice::doAsyncReadWrite(IOMemoryDescriptor* buf
     return kIOReturnSuccess;
 }
 
-IODMACommand* BCM2837SDHCBlockStorageDevice::prepareDMACommand(IOMemoryDescriptor* buffer, UInt64 blocks)
+IODMACommand* BCM2837SDHCBlockStorageDevice::createDMACommand(IOMemoryDescriptor* buffer, UInt64 blocks)
 {
     OSNumber* num = OSDynamicCast(OSNumber, _slot->getProperty("IOMaximumSegmentByteCount"));
     UInt32 segSize = num->unsigned32BitValue();
@@ -184,8 +189,15 @@ IODMACommand* BCM2837SDHCBlockStorageDevice::prepareDMACommand(IOMemoryDescripto
         return NULL;
     }
 
-    if ((command->setMemoryDescriptor(buffer))) {
+    if ((command->setMemoryDescriptor(buffer, false))) {
         return NULL;
+    }
+
+    IOReturn status = command->prepare(0, dataSize, true, true);
+    if (status != kIOReturnSuccess) {
+        IOLog("Failed to prepare DMA command: %x\n", status);
+        command->clearMemoryDescriptor();
+        return nullptr;
     }
 
     return command;
