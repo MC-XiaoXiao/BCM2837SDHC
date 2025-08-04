@@ -119,9 +119,12 @@ public:
     IOReturn CMD9(UInt32 rca, UInt32* csd);
     IOReturn ACMD6(UInt32 busWidth);
     IOReturn AsyncRead(SDData* sdData);
+    IOReturn AsyncWrite(SDData *sdData);
     IOReturn CMD12();
     IOReturn CMD17(SDData* sdData);
     IOReturn CMD18(SDData* sdData);
+    IOReturn CMD24(SDData* sdData);
+    IOReturn CMD25(SDData* sdData);
     IOReturn CMD55(UInt32 rca);
     IOReturn ACMD41(UInt32 hcs, UInt32 switch1V8, UInt32 voltageWindow, UInt32 *ocr);
 

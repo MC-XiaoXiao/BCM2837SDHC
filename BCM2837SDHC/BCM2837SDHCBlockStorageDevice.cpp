@@ -141,31 +141,49 @@ IOReturn BCM2837SDHCBlockStorageDevice::doAsyncReadWrite(IOMemoryDescriptor* buf
     bool isRead = buffer->getDirection() == kIODirectionIn && buffer->getDirection() != kIODirectionOut;
     // IOLog("doAsyncReadWrite: block %d, number %d, isRead: %d\n", block, nblks, isRead);
 
-    // if (!data->dmaCommand) {
-    //     IOLog("Faild to create dma command\n");
-    // }
-    if (isRead) {
-        SDData* data = new SDData {
-            .block = static_cast<UInt32>(block),
-            .blockCount = nblks,
-            .read = isRead,
-            .dmaCommand = nblks > 1 ? createDMACommand(buffer, nblks) : nullptr,
-            // .bufAddr = vmAddr,
-            .buffer = buffer,
-            .completion = *completion,
-        };
+    auto dmaCommand = nblks > 1 ? createDMACommand(buffer, nblks) : nullptr;
 
+    SDData* data = new SDData {
+        .block = static_cast<UInt32>(block),
+        .blockCount = nblks,
+        .read = isRead,
+        .dmaCommand = dmaCommand,
+        // .bufAddr = vmAddr,
+        .buffer = buffer,
+        .completion = *completion,
+    };
+
+    if (!data) {
+        IOLog("Fail to alloc sd data!\n");
+        goto error;
+    }
+
+    if (isRead) {
         if (_slot->AsyncRead(data)) {
             IOLog("Faild to async read\n");
-            return kIOReturnError;
+            goto error;
         }
     } else {
-        IOStorage::complete(completion, kIOReturnSuccess, nblks * _slot->GetBlockSize());
+        if (_slot->AsyncWrite(data)) {
+            IOLog("Faild to async write\n");
+            goto error;
+        }
     }
 
     // SDCommand command = {};
 
     return kIOReturnSuccess;
+
+error:
+    if (dmaCommand) {
+        dmaCommand->clearMemoryDescriptor();
+        dmaCommand->release();
+        dmaCommand = nullptr;
+    }
+    if (data)
+        delete data;
+
+    return kIOReturnError;
 }
 
 IODMACommand* BCM2837SDHCBlockStorageDevice::createDMACommand(IOMemoryDescriptor* buffer, UInt64 blocks)
